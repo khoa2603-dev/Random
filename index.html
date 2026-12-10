@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bịt mắt bắt 3D · Classroom Picker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Be+Vietnam+Pro:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css">
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="paper-bg" aria-hidden="true"></div>
+
+  <header class="bar">
+    <div class="brand">
+      <span class="brand-dot">3D</span>
+      <span id="connBadge" class="conn-badge" title="Chế độ GitHub Pages tĩnh">● Static</span>
+      <span class="brand-owner">Bảo Ngọc</span>
+    </div>
+
+    <h1 id="title" class="title" contenteditable="true" spellcheck="false" title="Bấm để đổi tiêu đề">Ai sẽ bị bắt?</h1>
+
+    <div class="bar-btns">
+      <div class="lang" role="group" aria-label="Ngôn ngữ">
+        <button type="button" data-lang="vi" aria-pressed="true">VI</button>
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+      <button id="skillToggleBtn" class="chip-btn skill-btn" type="button" aria-pressed="true" title="Bật / tắt tuyệt kỹ thoát thân (30%)">⚡ Chiêu thức: Bật</button>
+      <button id="deskBtn" class="chip-btn" type="button" aria-expanded="true" data-t="desk">Bàn giáo viên</button>
+      <button id="soundBtn" class="chip-btn icon" type="button" aria-pressed="true" title="Bật / tắt tiếng">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/>
+          <path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <path class="mute" d="M16.5 9.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <button id="fullBtn" class="chip-btn" type="button" data-t="full">Toàn màn hình</button>
+    </div>
+  </header>
+
+  <main id="main" class="main">
+    <section class="stage" aria-label="Sân khấu 3D">
+      <div id="stageWrap" class="stage-wrap">
+        <canvas id="canvas3d"></canvas>
+        <div id="overlay2d" class="overlay-2d"></div>
+        <div id="vignette" class="vignette"></div>
+        <div id="flashOverlay" class="flash-overlay"></div>
+        <div id="letterboxTop" class="letterbox top"></div>
+        <div id="letterboxBot" class="letterbox bot"><span id="captionBar"></span></div>
+
+        <!-- Khung báo tuyệt kỹ đồng bộ phong cách trang vở của web -->
+        <div id="skillCutin" class="skill-cutin" hidden aria-live="assertive">
+          <div class="cutin-hatch" aria-hidden="true"></div>
+          <div class="cutin-card">
+            <div class="cutin-head">
+              <span class="cutin-tape" id="cutinKicker">TUYỆT KỸ BẤT NGỜ</span>
+              <span class="cutin-caster" id="cutinCaster">Vịt con</span>
+            </div>
+            <div class="cutin-body">
+              <div class="cutin-badge" id="cutinIcon" aria-hidden="true">⚡</div>
+              <div class="cutin-copy">
+                <div class="cutin-title" id="cutinTitle"><span>HOÁN ĐỔI KHÔNG GIAN!</span></div>
+                <p class="cutin-sub" id="cutinSub">“Tưởng bắt được tớ à?”</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button id="skipBtn" class="skip" type="button" hidden data-t="skip">Tua đến lúc bắt ▸▸</button>
+      </div>
+
+      <div class="go-row">
+        <div class="catch-count-pill" role="group" aria-label="Số người bắt mỗi lượt">
+          <button type="button" data-catch="1" aria-pressed="true" title="Bắt 1 bạn">×1</button>
+          <button type="button" data-catch="2" aria-pressed="false" title="Bắt theo cặp (2 bạn)">×2</button>
+          <button type="button" data-catch="3" aria-pressed="false" title="Bắt nhóm 3 bạn">×3</button>
+        </div>
+        <button id="goBtn" class="go" type="button">Bác Ba, bắt đi!</button>
+        <p id="cueText" class="cue">hoặc bấm <kbd>Space</kbd></p>
+      </div>
+    </section>
+
+    <aside id="desk" class="desk" aria-label="Bàn giáo viên">
+      <div class="desk-top">
+        <span class="tape" data-t="desk">Bàn giáo viên</span>
+        <span class="warn" data-t="deskWarn">Ẩn bảng này trước khi chiếu lớp</span>
+      </div>
+
+      <div id="remoteHead" class="remote-only remote-head">
+        <button id="remoteGo" class="btn big" type="button" data-t="remoteGo">Bắt đầu trên màn hình lớp</button>
+        <div class="remote-sub-row">
+          <button id="remoteSkip" class="btn ghost" type="button" data-t="skip">Tua nhanh ▸▸</button>
+          <button id="remoteClose" class="btn ghost" type="button" data-t="closeCard">Đóng bảng tên</button>
+        </div>
+        <p class="remote-last"><span data-t="remoteLast">Lần bắt trước:</span> <strong id="remoteLast">–</strong></p>
+      </div>
+
+      <section class="step">
+        <h2><b>1</b> <span data-t="step1">Danh sách tên</span> <span id="count" class="count"></span></h2>
+        <div class="tools-row">
+          <button id="importBtn" type="button" class="mini import-btn" data-t="importFile">📂 Nhập .txt / Excel</button>
+          <input id="importFile" type="file" accept=".txt,.csv,.xlsx,.xls" hidden>
+          <button id="numBtn" type="button" class="mini">1, 2, 3…</button>
+          <button id="shuffleBtn" type="button" class="mini" data-t="shuffle">Trộn</button>
+          <button id="sortBtn" type="button" class="mini">A–Z</button>
+          <button id="clearBtn" type="button" class="mini" data-t="clear">Xoá</button>
+        </div>
+        <p id="importStatus" class="import-status" hidden></p>
+
+        <form id="numRow" class="lists num-row" hidden>
+          <label><span data-t="from">Từ</span> <input id="numFrom" type="number" value="1" min="0" max="999"></label>
+          <label><span data-t="to">đến</span> <input id="numTo" type="number" value="30" min="0" max="999"></label>
+          <button type="submit" class="mini" data-t="makeNums">Tạo</button>
+          <button type="button" id="numCancel" class="mini" data-t="cancel">Huỷ</button>
+        </form>
+
+        <textarea id="names" rows="6" spellcheck="false" placeholder="Mỗi dòng một tên hoặc số"></textarea>
+
+        <div class="lists">
+          <select id="listPick" aria-label="Danh sách đã lưu"><option value="">Danh sách lớp đã lưu…</option></select>
+          <button id="listSave" type="button" class="mini" data-t="save">Lưu</button>
+          <button id="listDel" type="button" class="mini" disabled data-t="del">Xoá</button>
+        </div>
+
+        <form id="saveRow" class="lists" hidden>
+          <input id="listName" maxlength="40" placeholder="Tên lớp, ví dụ 10A5" autocomplete="off">
+          <button type="submit" class="mini" data-t="save">Lưu</button>
+          <button type="button" id="saveCancel" class="mini" data-t="cancel">Huỷ</button>
+        </form>
+      </section>
+
+      <section class="step">
+        <h2><b>2</b> <span data-t="step2">Ai bị bắt tiếp theo?</span> <button id="nextClear" type="button" class="link" data-t="clear">Xoá</button></h2>
+        <p class="hint" data-t="step2Hint">Bấm chọn thứ tự bí mật. Không chọn ai thì bắt ngẫu nhiên công bằng.</p>
+        <div id="chips" class="chips"></div>
+        <div id="nextBox" class="next"><span data-t="nextCatch">Lần bắt tới:</span> <strong id="nextName">Ngẫu nhiên</strong></div>
+      </section>
+
+      <section class="step">
+        <h2><b>3</b> <span data-t="step3">Khung cảnh 3D &amp; tuỳ chọn</span></h2>
+        <div id="scenePicker" class="scenes" role="radiogroup"></div>
+        <label class="check"><input id="dropWinner" type="checkbox"> <span data-t="drop">Bỏ tên đã bị bắt sau mỗi lượt</span></label>
+        <div class="len" role="radiogroup">
+          <span data-t="length">Độ dài</span>
+          <label><input type="radio" name="len" value="short"> <span data-t="short">Ngắn</span></label>
+          <label><input type="radio" name="len" value="normal"> <span data-t="normal">Vừa</span></label>
+          <label><input type="radio" name="len" value="long"> <span data-t="long">Dài</span></label>
+        </div>
+        <div class="len skill-opt" role="radiogroup">
+          <span data-t="skillOpt">Tuyệt kỹ thoát thân</span>
+          <label><input type="radio" name="skillMode" value="auto"> <span data-t="skillAuto">Bất ngờ (30%)</span></label>
+          <label><input type="radio" name="skillMode" value="always"> <span data-t="skillAlways">Luôn có</span></label>
+          <label><input type="radio" name="skillMode" value="off"> <span data-t="skillOff">Tắt</span></label>
+        </div>
+        <div class="len skill-opt" role="radiogroup">
+          <span data-t="catchCountOpt">Số người bắt / lượt</span>
+          <label><input type="radio" name="catchCount" value="1"> <span data-t="catch1">1 bạn</span></label>
+          <label><input type="radio" name="catchCount" value="2"> <span data-t="catch2">Cặp (2)</span></label>
+          <label><input type="radio" name="catchCount" value="3"> <span data-t="catch3">Nhóm (3)</span></label>
+        </div>
+      </section>
+
+      <section class="step">
+        <h2><b>4</b> <span data-t="step4">Ngoại hình nhân vật 3D</span></h2>
+        <div class="look-grid">
+          <div class="look-row">
+            <span class="look-lbl" data-t="outfit">Trang phục</span>
+            <div class="look-pills" id="outfitGroup">
+              <label><input type="radio" name="outfit" value="classic"> <span data-t="outClassic">Truyền thống</span></label>
+              <label><input type="radio" name="outfit" value="festive"> <span data-t="outFestive">Lễ hội đỏ</span></label>
+              <label><input type="radio" name="outfit" value="royal"> <span data-t="outRoyal">Hoàng gia</span></label>
+            </div>
+          </div>
+
+          <div class="look-row">
+            <span class="look-lbl" data-t="accessory">Phụ kiện</span>
+            <div class="look-pills" id="accGroup">
+              <label><input type="radio" name="accessory" value="default"> <span data-t="accDefault">Mặc định</span></label>
+              <label><input type="radio" name="accessory" value="sunglasses"> <span data-t="accGlasses">Kính ngầu</span></label>
+              <label><input type="radio" name="accessory" value="crown"> <span data-t="accCrown">Vương miện</span></label>
+            </div>
+          </div>
+
+          <div class="look-row">
+            <span class="look-lbl" data-t="charScale">Kích thước</span>
+            <div class="look-pills" id="scaleGroup">
+              <label><input type="radio" name="charScale" value="small"> <span data-t="scSmall">Nhỏ</span></label>
+              <label><input type="radio" name="charScale" value="normal"> <span data-t="scNormal">Vừa</span></label>
+              <label><input type="radio" name="charScale" value="giant"> <span data-t="scGiant">Khổng lồ</span></label>
+            </div>
+          </div>
+
+          <div class="look-row">
+            <span class="look-lbl" data-t="flockStyle">Màu đàn thú</span>
+            <div class="look-pills" id="flockGroup">
+              <label><input type="radio" name="flockStyle" value="natural"> <span data-t="flNatural">Tự nhiên</span></label>
+              <label><input type="radio" name="flockStyle" value="pastel"> <span data-t="flPastel">Pastel</span></label>
+              <label><input type="radio" name="flockStyle" value="gold"> <span data-t="flGold">Vàng rực</span></label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <details class="step tips">
+        <summary data-t="tipsSum">Chọn bí mật &amp; phím tắt</summary>
+        <ul id="tipsList"></ul>
+      </details>
+
+      <section class="step">
+        <h2 data-t="recent">Các lần bắt gần đây</h2>
+        <ol id="log" class="log"></ol>
+      </section>
+
+      <div class="desk-foot not-remote">
+        <button id="qrBtn" type="button" class="btn ghost" data-t="qrRemote">📱 Mã QR điều khiển bằng điện thoại</button>
+        <button id="remoteBtn" type="button" class="btn ghost" data-t="openRemote">Mở cửa sổ điều khiển riêng</button>
+        <button id="showClass" type="button" class="btn big" data-t="showClass">Ẩn bàn &amp; chiếu cho lớp</button>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Hộp thoại công bố người trúng -->
+  <div id="win" class="win" hidden>
+    <div class="win-card" role="dialog" aria-modal="true" aria-labelledby="winName">
+      <p id="winKicker" class="win-kicker">Bác Ba bắt được…</p>
+      <p id="winName" class="win-name"></p>
+      <div class="win-btns">
+        <button id="winRemove" type="button" class="btn ghost">Thả đi &amp; bỏ tên</button>
+        <button id="winAgain" type="button" class="btn ghost" data-t="again">Bắt tiếp</button>
+        <button id="winOk" type="button" class="btn" data-t="ok">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hộp thoại QR điều khiển từ xa qua Wi-Fi -->
+  <div id="qrModal" class="win" hidden>
+    <div class="win-card qr-card" role="dialog" aria-modal="true">
+      <p class="win-kicker" data-t="qrTitle">Điều khiển từ xa qua Wi-Fi (Node.js)</p>
+      <p class="hint" data-t="qrDesc">Quét mã bằng điện thoại chung Wi-Fi để chọn tên bí mật và bấm bắt đầu từ xa.</p>
+      <div class="qr-box"><img id="qrImg" alt="QR Remote" width="180" height="180"></div>
+      <div class="qr-link-row">
+        <input id="qrUrl" readonly>
+        <button id="qrCopy" type="button" class="mini" data-t="copy">Chép</button>
+      </div>
+      <button id="qrClose" type="button" class="btn" style="margin-top:14px" data-t="ok">Đóng</button>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
