@@ -15,10 +15,6 @@ export class SoundEngine {
     this.rollTimer = null;
     this.buffers = new Map();
     this.missing = new Set();
-    this._voices = [];
-    this._voicesBound = false;
-    this._speechSeq = 0;
-    this._currentUtterance = null;
   }
 
   setEnabled(flag) {
@@ -58,82 +54,60 @@ export class SoundEngine {
       for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
-    this._ensureVoices();
     return this.ctx;
   }
 
-  preload() {}
+  preload(relPath) {
+    if (this.buffers.has(relPath) || this.missing.has(relPath)) return;
+    this.buffers.set(relPath, null);
+    fetch('/audio/' + relPath)
+      .then(r => (r.ok ? r.arrayBuffer() : null))
+      .then(ab => {
+        if (!ab) { this.buffers.delete(relPath); this.missing.add(relPath); return null; }
+        const c = this.wake();
+        return c ? c.decodeAudioData(ab) : null;
+      })
+      .then(buf => {
+        if (buf) this.buffers.set(relPath, buf);
+        else { this.buffers.delete(relPath); this.missing.add(relPath); }
+      })
+      .catch(() => { this.buffers.delete(relPath); this.missing.add(relPath); });
+  }
 
-  prepScene() {}
+  prepScene(sceneId, lang) {
+    ['whoosh.mp3', 'skid.mp3', 'bonk.mp3', 'thud.mp3', 'cheer.mp3', 'ooh.mp3', 'laugh.mp3'].forEach(f => this.preload('sfx/' + f));
+    if (sceneId === 'rice') {
+      ['step_mud1.mp3', 'splash_mud.mp3', 'moo.mp3', 'duck_call1.mp3', 'duck_panic1.mp3'].forEach(f => this.preload('sfx/' + f));
+      ['spin', 'got', 'prop', 'water', 'search0', 'miss0', 'final0'].forEach(k => this.preload(`voice/rice-${lang}/${k}.mp3`));
+    } else if (sceneId === 'tet') {
+      ['step_flip1.mp3', 'sparkle.mp3', 'goat_call1.mp3', 'goat_panic1.mp3'].forEach(f => this.preload('sfx/' + f));
+      ['spin', 'got', 'prop', 'search0', 'miss0', 'final0'].forEach(k => this.preload(`voice/tet-${lang}/${k}.mp3`));
+    } else if (sceneId === 'ufo') {
+      ['ufo_hum.mp3', 'ufo_beam.mp3', 'moo.mp3'].forEach(f => this.preload('sfx/' + f));
+      ['intro', 'got', 'gag', 'tsearch0', 'miss0', 'final0'].forEach(k => this.preload(`voice/ufo-${lang}/${k}.mp3`));
+    } else if (sceneId === 'claw') {
+      ['claw_whirr.mp3', 'claw_grab.mp3', 'arcade_win.mp3'].forEach(f => this.preload('sfx/' + f));
+      ['intro', 'got', 'gag', 'tsearch0', 'miss0', 'final0'].forEach(k => this.preload(`voice/claw-${lang}/${k}.mp3`));
+    }
+  }
 
-  tryPlayFile() {
+  tryPlayFile(relPath, vol = 0.85, isVoice = false) {
+    const c = this.wake();
+    if (!c || this.missing.has(relPath)) return false;
+    if (this.buffers.has(relPath)) {
+      const buf = this.buffers.get(relPath);
+      if (!buf) return false;
+      const src = c.createBufferSource();
+      const g = c.createGain();
+      src.buffer = buf;
+      g.gain.value = vol;
+      src.connect(g);
+      g.connect(isVoice ? this.voiceBus : this.sfxBus);
+      src.start();
+      return true;
+    }
+    this.preload(relPath);
     return false;
-  }
-
-  preloadTTS() {}
-
-  _ensureVoices() {
-    if (!('speechSynthesis' in window)) return [];
-    const list = window.speechSynthesis.getVoices();
-    if (list && list.length > 0) {
-      this._voices = list;
-      return list;
-    }
-    if (!this._voicesBound) {
-      this._voicesBound = true;
-      try {
-        window.speechSynthesis.addEventListener('voiceschanged', () => {
-          this._voices = window.speechSynthesis.getVoices();
-        });
-      } catch {}
-    }
-    return this._voices;
-  }
-
-  speakSkill(text, lang = 'vi') {
-    if (!this.enabled || !text) return;
-    this._fallbackSpeech(text, lang);
-  }
-
-  _fallbackSpeech(text, lang = 'vi') {
-    if (!this.enabled || !('speechSynthesis' in window) || !text) return;
-    try {
-      const synth = window.speechSynthesis;
-      const seq = ++this._speechSeq;
-      const speakNow = () => {
-        if (!this.enabled || seq !== this._speechSeq) return;
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = lang === 'en' ? 'en-US' : 'vi-VN';
-        u.rate = lang === 'en' ? 1.06 : 1.04;
-        u.pitch = 1.05;
-        u.volume = 1.0;
-
-        const voices = this._ensureVoices();
-        const prefix = lang === 'en' ? 'en' : 'vi';
-        const preferred =
-          voices.find(v => v.lang && v.lang.toLowerCase().startsWith(prefix) && /google|\ban\b|hoaimy|namminh|linh/i.test(v.name)) ||
-          voices.find(v => v.lang && v.lang.toLowerCase().startsWith(prefix));
-        if (preferred) u.voice = preferred;
-
-        u.onend = () => {
-          if (this._currentUtterance === u) this._currentUtterance = null;
-        };
-        u.onerror = () => {
-          if (this._currentUtterance === u) this._currentUtterance = null;
-        };
-        this._currentUtterance = u;
-
-        if (synth.paused) synth.resume();
-        synth.speak(u);
-      };
-
-      if (synth.speaking || synth.pending) {
-        synth.cancel();
-        setTimeout(speakNow, 40);
-      } else {
-        speakNow();
-      }
-    } catch {}
   }
 
   hz(midi) { return 440 * Math.pow(2, (midi - 69) / 12); }
@@ -278,8 +252,6 @@ export class SoundEngine {
   stopAll() {
     this.stopMusic();
     this.setDrumroll(false);
-    this._speechSeq++;
-    this._currentUtterance = null;
     if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch {} }
   }
 
@@ -421,6 +393,98 @@ export class SoundEngine {
     this.tone({ type: 'sine', f0: 180, f1: 680, len: 0.55, peak: 0.12, vib: [12, 35] });
   }
 
+  preloadTTS(text, lang = 'vi') {
+    if (!text) return;
+    const key = `tts:${lang}:${text}`;
+    if (this.buffers.has(key) || this.missing.has(key)) return;
+    this.buffers.set(key, null);
+    fetch(`/api/tts?lang=${encodeURIComponent(lang)}&text=${encodeURIComponent(text)}`)
+      .then(r => (r.ok ? r.arrayBuffer() : null))
+      .then(ab => {
+        if (!ab) { this.buffers.delete(key); this.missing.add(key); return null; }
+        const c = this.wake();
+        return c ? c.decodeAudioData(ab) : null;
+      })
+      .then(buf => {
+        if (buf) this.buffers.set(key, buf);
+        else { this.buffers.delete(key); this.missing.add(key); }
+      })
+      .catch(() => { this.buffers.delete(key); this.missing.add(key); });
+  }
+
+  speakSkill(text, lang = 'vi') {
+    if (!this.enabled || !text) return;
+    const key = `tts:${lang}:${text}`;
+    const c = this.wake();
+
+    // 1. Ưu tiên phát file giọng đọc chuẩn đã tải sẵn từ /api/tts
+    if (c && this.buffers.has(key)) {
+      const buf = this.buffers.get(key);
+      if (buf) {
+        const src = c.createBufferSource();
+        const g = c.createGain();
+        src.buffer = buf;
+        g.gain.value = 1.25;
+        src.connect(g);
+        g.connect(this.voiceBus);
+        src.start();
+        return;
+      }
+    }
+
+    // 2. Nếu chưa kịp preload thì tải trực tiếp ngay qua /api/tts (và lưu cache cho lần sau)
+    if (!this.missing.has(key)) {
+      fetch(`/api/tts?lang=${encodeURIComponent(lang)}&text=${encodeURIComponent(text)}`)
+        .then(r => (r.ok ? r.arrayBuffer() : null))
+        .then(ab => {
+          if (!ab) throw new Error('no-tts');
+          const ctx = this.wake();
+          return ctx ? ctx.decodeAudioData(ab) : null;
+        })
+        .then(buf => {
+          if (!buf) throw new Error('decode-fail');
+          this.buffers.set(key, buf);
+          const ctx = this.wake();
+          if (!ctx) return;
+          const src = ctx.createBufferSource();
+          const g = ctx.createGain();
+          src.buffer = buf;
+          g.gain.value = 1.25;
+          src.connect(g);
+          g.connect(this.voiceBus);
+          src.start();
+        })
+        .catch(() => {
+          this.missing.add(key);
+          this._fallbackSpeech(text, lang);
+        });
+      return;
+    }
+
+    // 3. Dự phòng khi hoàn toàn offline từ đầu
+    this._fallbackSpeech(text, lang);
+  }
+
+  _fallbackSpeech(text, lang = 'vi') {
+    if (!this.enabled || !('speechSynthesis' in window) || !text) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = lang === 'en' ? 'en-US' : 'vi-VN';
+      u.rate = lang === 'en' ? 1.05 : 1.0;
+      u.pitch = 1.0;
+      u.volume = 1.0;
+      const voices = window.speechSynthesis.getVoices();
+      const prefix = lang === 'en' ? 'en' : 'vi';
+      const preferred =
+        voices.find(v => v.lang && v.lang.toLowerCase().startsWith(prefix) && /google|an|hoaimy|namminh/i.test(v.name)) ||
+        voices.find(v => v.lang && v.lang.toLowerCase().startsWith(prefix));
+      if (preferred) u.voice = preferred;
+      window.speechSynthesis.speak(u);
+    } catch {}
+  }
+
+
   playFakeOut() {
     this.tone({ type: 'triangle', f0: 520, f1: 240, len: 0.16, peak: 0.16 });
     this.tone({ type: 'sine', f0: 310, f1: 740, len: 0.18, peak: 0.14, delay: 0.16 });
@@ -431,4 +495,5 @@ export class SoundEngine {
       this.tone({ type: 'sawtooth', f0: f, f1: f * 1.02, len: 0.14, peak: 0.09, delay: i * 0.06, filter: { type: 'lowpass', f: 1800 } });
     });
   }
+
 }
